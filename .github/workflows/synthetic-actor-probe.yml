@@ -1,0 +1,30 @@
+name: Synthetic actor probe
+on:
+  push:
+    branches: [experiment/synthetic-actor-probe-v1]
+permissions: {}
+jobs:
+  probe:
+    if: ${{ github.run_attempt == 1 && github.event_name == 'push' && !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Test temporary installation identity only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set +x
+          set -eu
+          test "$GITHUB_REF" = "refs/heads/experiment/synthetic-actor-probe-v1"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+            -f title='Synthetic identity probe - do not merge' \
+            -f head='experiment/synthetic-actor-probe-v1' -f base=main \
+            -f body='Disposable identity evidence only. No secrets, no deployment, no merge.' \
+            -F draft=true --jq '{number,actor:.user.login,draft,head:.head.sha}' > /tmp/probe.json
+          jq -e '.actor == "github-actions[bot]" and .draft == true' /tmp/probe.json >/dev/null
+          jq -c '{number,actor,draft,head}' /tmp/probe.json
+          printf '%s\n' 'SYNTHETIC_ACTOR_PROBE_PASS_NOT_AUTHORIZATION'
