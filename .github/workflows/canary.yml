@@ -1,0 +1,20 @@
+name: Protected environment synthetic canary
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  canary:
+    if: ${{ github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event_name == 'workflow_dispatch' }}
+    environment: isolated-issuer
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify only a disposable synthetic value is available
+        shell: bash
+        env:
+          CONTROL_CANARY: ${{ secrets.CONTROL_CANARY }}
+        run: |
+          set +x
+          set -eu
+          test "${CONTROL_CANARY:-}" = "synthetic-environment-test-v1"
+          printf '%s\n' 'SYNTHETIC_ENVIRONMENT_CANARY_PASS'
