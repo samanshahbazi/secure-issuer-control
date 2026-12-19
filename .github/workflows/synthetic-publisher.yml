@@ -1,0 +1,34 @@
+name: Publish pinned synthetic candidate
+on:
+  push:
+    branches: [experiment/synthetic-publisher-v1]
+permissions: {}
+jobs:
+  publish:
+    if: ${{ github.run_attempt == 1 && github.event_name == 'push' && !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Publish only the fixed synthetic tree on a separate branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set +x
+          set -eu
+          test "$GITHUB_REF" = refs/heads/experiment/synthetic-publisher-v1
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "1835d0f44dab319240f68769ba144b17a63eeab9"
+          test "$(gh api "$api/git/commits/bd62ca83d27fbc1209c89b91455d2bba573aad0f" --jq .tree.sha)" = "e3832d588c06fbb8d72b2ddc83c07082027b5b71"
+          target=bootstrap/bot-synthetic-canary-v1
+          # Never replace an existing candidate.
+          refs="$(gh api "$api/git/matching-refs/heads/$target")"
+          test "$(jq length <<< "$refs")" = 0
+          sha="$(gh api --method POST "$api/git/commits" -f message='Pinned synthetic canary only' -f tree=e3832d588c06fbb8d72b2ddc83c07082027b5b71 -f 'parents[]=1835d0f44dab319240f68769ba144b17a63eeab9' --jq .sha)"
+          test "$(gh api "$api/git/commits/$sha" --jq .tree.sha)" = "e3832d588c06fbb8d72b2ddc83c07082027b5b71"
+          gh api --method POST "$api/git/refs" -f "ref=refs/heads/$target" -f "sha=$sha" --jq '{ref,sha:.object.sha}'
+          gh api --method POST "$api/pulls" -f title='Pinned synthetic canary - independent review required' -f "head=$target" -f base=main -f body='Synthetic only. No real credentials or deployments. Owner review required.' -F draft=true --jq '{number,actor:.user.login,head:.head.sha,draft}'
+          printf '%s\n' SYNTHETIC_PUBLICATION_ONLY
