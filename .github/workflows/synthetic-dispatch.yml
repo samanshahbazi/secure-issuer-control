@@ -1,0 +1,24 @@
+name: Synthetic approval dispatch probe
+on:
+  push:
+    branches: [experiment/synthetic-dispatch-v2]
+permissions: {}
+jobs:
+  dispatch:
+    if: ${{ github.run_attempt == 1 && !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch fixed synthetic workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "3ce8d6a5c9bde2c453a6f15a54e914747a1c5462"
+          test "$(gh api "$api/contents/.github/workflows/canary.yml?ref=main" --jq .sha)" = e25be26b7b67f12be40dd0e546d2e8fd4c84eaf8
+          gh api --method POST "$api/actions/workflows/canary.yml/dispatches" -f ref=main
+          echo SYNTHETIC_APPROVAL_DISPATCH_REQUESTED
